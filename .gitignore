@@ -1,0 +1,21 @@
+# Build outputs and local verification artifacts — never committed.
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+local.properties
+.gradle/
+build/
+app/build/
+# Generated at CI time, not committed: Termux Node runtime + pruned rea bundle.
+app/src/main/assets/node/
+app/src/main/assets/rea/
+# Manual verification build working dir (AAR extracts, dex, APK).
+build-manual/work/
+app-verify.apk
+# Runtime extraction test copies (large).
+/tmp/rea-vendor/
+.idea/
+*.iml
+.DS_Store
