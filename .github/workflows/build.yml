@@ -22,15 +22,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-            # Runner ubuntu-latest sudah membawa Android SDK (ANDROID_HOME).
-            # setup-android@v3 gagal di CI ("failed to find package 'tools'") —
-            # jadi pakai SDK bawaan runner + accept lisensi non-interaktif,
-            # pola yang sama dengan sticker-maker (sudah hijau).
-            - name: Install Android platform 35
-              run: |
-                yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-                yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-                  "platforms;android-35" "build-tools;35.0.0"
+      # Runner ubuntu-latest sudah membawa Android SDK (ANDROID_HOME).
+      # setup-android@v3 gagal di CI ("failed to find package 'tools'") —
+      # jadi pakai SDK bawaan runner + accept lisensi non-interaktif,
+      # pola yang sama dengan sticker-maker (sudah hijau).
+      - name: Install Android platform 35
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Node 24 (untuk vendor rea)
         uses: actions/setup-node@v4
