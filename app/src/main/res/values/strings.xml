@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">REA APK</string>
+    <string name="title">REA — Reverse Engineer Anything</string>
+    <string name="subtitle">rea-agents 7.0.0 di HP (Node.js embedded, local-only)</string>
+    <string name="pick_target">Pilih file target</string>
+    <string name="target_none">Target: belum dipilih (APK / DEX / ELF / ZIP / IPA)</string>
+    <string name="task_label">Tugas analisis</string>
+    <string name="run">Jalankan</string>
+    <string name="stop">Berhenti</string>
+    <string name="save_result">Simpan hasil</string>
+    <string name="clear_log">Bersihkan log</string>
+    <string name="provider_status">Status provider</string>
+    <string name="settings">Pengaturan provider</string>
+    <string name="log_hint">Log rea muncul di sini…</string>
+    <string name="result_hint">Hasil (Evidence / ringkasan) muncul di sini…</string>
+    <string name="runtime_preparing">Menyiapkan runtime (ekstrak Node + rea, sekali saja, bisa beberapa menit)…</string>
+    <string name="runtime_ready">Runtime siap.</string>
+    <string name="no_target">Pilih file target dulu.</string>
+    <string name="busy">Masih ada proses berjalan.</string>
+    <string name="saved_to">Hasil disimpan: %1$s</string>
+    <string name="save_failed">Gagal simpan: %1$s</string>
+    <string name="task_unavailable_note">Tugas ini butuh provider yang tidak tersedia di Android — rea akan gagal dengan pesannya sendiri, bukan crash.</string>
+    <string name="cancel">Batal</string>
+    <string name="close">Tutup</string>
+</resources>
