@@ -24,6 +24,9 @@
 set -e
 SRC="${1:?usage: vendor-rea.sh <rea-agents-dir> [dest]}"
 DST="${2:-app/src/main/assets/rea}"
+# DST relatif harus dimutlakkan sebelum cd ke $SRC/node_modules di bawah,
+# kalau tidak cp/du/find sesudah cd resolve dari direktori yang salah.
+case "$DST" in /*) ;; *) DST="$PWD/$DST" ;; esac
 rm -rf "$DST" && mkdir -p "$DST"
 cp "$SRC/package.json" "$DST/"
 cp -r "$SRC/scripts" "$DST/"
