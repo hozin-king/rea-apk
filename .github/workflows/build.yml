@@ -1,0 +1,153 @@
+name: Build REA APK (release)
+
+# Release-only: tidak ada build debug di workflow ini. APK release
+# ditandatangani dengan keystore dari GitHub Secrets (diisi setelah push).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Node 24 (untuk vendor rea)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # rea-agents 7.0.0 (pin): install dari npm, lalu prune paket
+      # desktop-only / prebuild platform lain (lihat vendor-rea.sh).
+      # Hasilnya masuk app/src/main/assets/rea (gitignored, tidak di-commit).
+      - name: Vendor rea-agents (pruned)
+        run: |
+          chmod +x vendor-rea.sh
+          npm install --prefix /tmp/rea-pkg --no-audit --no-fund rea-agents@7.0.0
+          ./vendor-rea.sh /tmp/rea-pkg/node_modules/rea-agents app/src/main/assets/rea
+          node --version
+          /tmp/rea-pkg/node_modules/.bin/rea --version || node app/src/main/assets/rea/scripts/rea.mjs --version
+
+      # Runtime Node.js ARM64 diambil dari paket Termux (versi dipin),
+      # karena tidak ada Node resmi untuk Android. Yang diunduh hanya
+      # binari node + lib yang dibutuhkan linker (closure dicek di bawah).
+      # File-file ini TIDAK di-commit ke repo; diunduh tiap build.
+      - name: Download Node.js runtime (Termux, arm64)
+        run: |
+          set -e
+          BASE=https://packages.termux.dev/apt/termux-main
+          mkdir -p /tmp/termux-debs && cd /tmp/termux-debs
+          for f in \
+            pool/main/n/nodejs/nodejs_26.14.0_aarch64.deb \
+            pool/main/libc/libc++/libc++_30_aarch64.deb \
+            pool/main/o/openssl/openssl_1:3.6.5_aarch64.deb \
+            pool/main/c/c-ares/c-ares_1.34.9_aarch64.deb \
+            pool/main/libi/libicu/libicu_79.1_aarch64.deb \
+            pool/main/libs/libsqlite/libsqlite_3.54.1-2_aarch64.deb \
+            pool/main/z/zlib/zlib_1.4_aarch64.deb \
+            pool/main/libf/libffi/libffi_3.8.3_aarch64.deb; do
+            curl -sS -O "$BASE/$f"
+          done
+          mkdir -p x
+          for d in *.deb; do
+            n="${d%.deb}"; mkdir -p "x/$n"
+            (cd "x/$n" && ar x "../../$d" && tar xf data.tar.*)
+          done
+          U=data/data/com.termux/files/usr
+          ASSETS="$GITHUB_WORKSPACE/app/src/main/assets/node"
+          mkdir -p "$ASSETS/bin" "$ASSETS/lib"
+          cp "x/nodejs_26.14.0_aarch64/$U/bin/node" "$ASSETS/bin/node"
+          # Salin tiap lib dengan nama SONAME-nya (dereference symlink).
+          cp -L "x/c-ares_1.34.9_aarch64/$U/lib/libcares.so" "$ASSETS/lib/libcares.so"
+          cp -L "x/libc++_30_aarch64/$U/lib/libc++_shared.so" "$ASSETS/lib/libc++_shared.so"
+          cp -L "x/libffi_3.8.3_aarch64/$U/lib/libffi.so" "$ASSETS/lib/libffi.so"
+          cp -L "x/libicu_79.1_aarch64/$U/lib/libicudata.so.79" "$ASSETS/lib/libicudata.so.79"
+          cp -L "x/libicu_79.1_aarch64/$U/lib/libicui18n.so.79" "$ASSETS/lib/libicui18n.so.79"
+          cp -L "x/libicu_79.1_aarch64/$U/lib/libicuuc.so.79" "$ASSETS/lib/libicuuc.so.79"
+          cp -L "x/libsqlite_3.54.1-2_aarch64/$U/lib/libsqlite3.so" "$ASSETS/lib/libsqlite3.so"
+          cp -L "x/openssl_1:3.6.5_aarch64/$U/lib/libcrypto.so.3" "$ASSETS/lib/libcrypto.so.3"
+          cp -L "x/openssl_1:3.6.5_aarch64/$U/lib/libssl.so.3" "$ASSETS/lib/libssl.so.3"
+          cp -L "x/zlib_1.4_aarch64/$U/lib/libz.so.1" "$ASSETS/lib/libz.so.1"
+          # Verifikasi: binari harus ARM64, dan semua NEEDED (selain lib
+          # sistem libc/libm/libdl) harus ada di assets/node/lib.
+          file "$ASSETS/bin/node"
+          for need in $(readelf -d "$ASSETS/bin/node" | grep NEEDED | sed 's/.*\[\(.*\)\]/\1/'); do
+            case "$need" in
+              libc.so|libm.so|libdl.so) ;;
+              *) [ -f "$ASSETS/lib/$need" ] || { echo "MISSING RUNTIME LIB: $need"; exit 1; } ;;
+            esac
+          done
+          du -sh "$ASSETS"
+          du -sh "$GITHUB_WORKSPACE/app/src/main/assets"
+
+      # gradlew kehilangan bit executable saat upload via web UI
+      # (mode 100644 di remote) — ./gradlew gagal exit 126 tanpa ini.
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      # Keystore rilis disimpan di GitHub Secrets (KEYSTORE_BASE64,
+      # KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) — tidak ada di repo.
+      # Repo baru ini butuh keempat secret itu sebelum run pertama bisa
+      # hijau; nilainya boleh sama dengan yang dipakai sticker-maker.
+      - name: Decode release keystore
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/release.keystore
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease --stacktrace
+        env:
+          KEYSTORE_PATH: release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Rename APK
+        run: |
+          mkdir -p apk
+          cp app/build/outputs/apk/release/app-release.apk apk/ReaApk-v1.0.${{ github.run_number }}.apk
+          ls -la apk/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: apk/ReaApk-v1.0.${{ github.run_number }}.apk
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: app-release
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          files: ReaApk-v1.0.${{ github.run_number }}.apk
+          body: |
+            REA APK v1.0.${{ github.run_number }} — rea-agents 7.0.0 di Android (Node embedded).
+            APK besar (~250-280 MB): runtime Node + bundle rea.
+            Batas jujur: provider desktop (Ghidra/Hopper/IDA) dan Java (jadx/apktool) tidak bisa jalan di Android; yang jalan: doctor, capabilities, extract-artifact, config. Lihat README di repo.
